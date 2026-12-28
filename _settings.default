@@ -1,0 +1,11 @@
+[app]
+
+
+[brand]
+
+name=History Express
+subtitle=
+logo=assets/images/intaverge-logo-small.png
+color.accent.main=#092841
+color.accent.secondary=#00adcd
+color.text=#000000

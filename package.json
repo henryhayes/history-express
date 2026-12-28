@@ -1,0 +1,21 @@
+{
+    "name": "history-express",
+    "displayName": "History Express",
+    "version": "1.0.0",
+    "author": "Intaverge <support@inteverge.com> (http://www.intaverge.com)",
+    "type": "module",
+    "history-express": {
+        "packageName": "release/${name}-v${version}.zip",
+        "minify": true,
+        "include": [
+            "index.html",
+            "package.json",
+            "assets/**",
+            "_settings.default"
+        ],
+        "exclude": [
+            "release",
+            "_settings.dev"
+        ]
+    }
+}
