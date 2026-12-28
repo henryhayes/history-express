@@ -1,14 +1,55 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="./IconWhite.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SMC Gateway</title>
-    <script type="module" crossorigin src="./assets/index-CL6BPIv9.js?v=20261017-call-rows"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DEUOlT23.css">
-  </head>
-  <body>
-    <div id="app"></div>
-  </body>
-</html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>History Express</title>
+<link id="icon" rel="icon" href="assets/images/intaverge-logo-icon.png">
+<link rel="stylesheet" href="assets/css/bootstrap.min.css">
+<link rel="stylesheet" href="assets/css/history.css">
+<script defer src="assets/js/vendor/bootstrap.bundle.min.js"></script>
+<script type="module" src="assets/js/app.js"></script>
+</head>
+<body>
+<header><div class="wrap d-flex align-items-center flex-wrap gap-3">
+<a class="brand" href="#dashboard"><img id="logo" src="assets/images/intaverge-logo-small.png" alt="INTAVERGE"><span><b id="name">History Express</b><small id="subtitle"></small></span></a>
+<nav hidden id="nav"><a href="#dashboard">Dashboard</a><a href="#report">Activity Report</a><a href="#radios">Radio Summary</a></nav>
+<div hidden id="controls" class="ms-auto"><button id="theme" title="Change theme" aria-label="Change theme">◐</button>
+<button id="kiosk" title="Toggle kiosk mode" aria-label="Toggle kiosk mode">⛶</button>
+<button id="logout">Sign out</button></div>
+</div></header>
+<main class="wrap">
+<section id="login" class="panel p-4 mx-auto" hidden>
+<h1>Gateway sign in</h1>
+<form id="signIn"><label>Username<input class="form-control" name="login" required autocomplete="username"></label>
+<label>Password<input class="form-control" type="password" name="password" autocomplete="current-password" required></label>
+<button class="btn btn-primary w-100">Sign in</button></form>
+</section>
+<div role="alert" id="alert"></div>
+<div id="workspace" hidden>
+<div class="d-flex flex-wrap align-items-center gap-2 my-3">
+<div class="me-auto"><h1 id="title"></h1><small id="snapshot"></small></div>
+<div id="actions" class="d-flex gap-2 flex-wrap"></div>
+</div>
+<details open id="filters" class="panel p-3 mb-3">
+<summary>Report filters</summary>
+<form id="scope">
+<label>Period<select name="period"></select></label>
+<label>From<input type="date" name="from" required></label>
+<label>Time<input type="time" name="after" required></label>
+<label>To<input type="date" name="to" required></label>
+<label>Time<input type="time" name="before" required></label>
+<label>Device Group<select name="group"></select></label>
+<label>Talkgroup<select name="talk"></select></label>
+<div class="d-flex gap-2"><button class="btn btn-sm btn-primary">Apply</button><button type="button" id="reset" class="btn btn-sm btn-outline-primary">Reset</button></div>
+</form>
+</details>
+<p id="caption"></p>
+<div id="warnings"></div>
+<div id="view"></div>
+</div>
+<div id="loading" role="status" class="panel p-4 text-center"><span class="spinner-border spinner-border-sm me-2"></span><span id="progress">Opening History Express…</span> <button hidden id="cancel" class="btn btn-sm btn-outline-primary ms-2">Cancel</button></div>
+</main>
+<footer class="wrap"><span id="user"></span><span>History Express &nbsp; v1.0.0</span></footer>
+<dialog id="detail"><form method="dialog"><button class="btn-close float-end" aria-label="Close"></button></form><div id="content"></div></dialog>
+</body></html>

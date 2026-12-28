@@ -1,43 +1,34 @@
-# SMC History — Development Notes
+# INTAVERGE History Express 1.0.0 · first release candidate
 
-## Purpose
+Standalone static SMC Gateway WebApp. The original bundled viewer is preserved in Git. No Dispatch Express runtime, database, CDN or background polling is required. Bootstrap 5.3.9 is packaged locally. Keep the licence with the vendor assets.
 
-An SMC Gateway history viewer, deployed as a static web application.
+## Installation and verification
 
-## Delivered functionality
+Run `npm ci`, `npm test`, `npm run package` and `npm run smoke`. The last command uses Chrome (set CHROME to override the executable), the packaged ZIP and a local synthetic read-only Gateway at 1366 and 390 CSS pixels. Packaging checks original and minified JavaScript, verifies the archive contents and writes `release/history-express-v1.0.0.zip`. Upload the ZIP directly as a WebApp. The archive root contains index.html, package.json, _settings.default and assets/. No site settings or test data are packaged.
 
-- Enriched log records using the Devices API so radio and group aliases can be shown alongside numeric IDs.
-- Refined log columns to Date, ID, Name, Destination, Event and Actions. Voice calls show a destination, use the concise event label “Voice Call”, and expose playback in Actions.
-- CSV exports use ISO 8601 dates, numeric IDs, friendly names, event information and a gateway recording-file location when present.
-- Added radio-specific history at `#/device`: date range, known-radio selection from Devices, manual ID entry, report generation and CSV export.
-- Added last activity at `#/lastactive`: known radios with ID, Name and the latest non-inactive activity, plus CSV export.
-- Radio history uses Devices history with the internal device-row ID, date-range filtering and explicit ID paging beyond the 1,000-row response cap. Retained calls supplement the report, including destinations and playback.
-- Call activity is combined into one row with Event such as `Voice Call (Duration: 44 seconds)`, preserving the call's RSSI, destination and recording controls. PTT start/end rows are paired by state ID; recordings are matched one-to-one so nearby short calls stay separate. Unrecorded calls remain visible, and unknown/timeout-derived duration is not invented. CSV exports use the same combined event description.
-- Last activity now queries the latest observed activity per known radio from Devices history, supplemented by retained call events. De-registration, active-state timeouts and unrelated state transitions are excluded; radios without qualifying evidence show Unknown.
-- Added a numeric-sortable RSSI column and CSV field to Radio history. Readings come from the individual history row or call payload; missing readings stay blank, without carrying an earlier signal measurement forward. Existing column IDs and saved layouts are preserved when adding the column.
-- Navigation switches between pages cleanly rather than leaving prior report content mounted.
-- Tables support drag-to-reorder columns and click-to-sort columns. Radio history defaults to Date descending and Last activity defaults to Last Active descending; report date sorting uses exact timestamps and keeps unknown values last. Saved user column/sort preferences remain available.
+Use an optional `_settings` beside `_settings.default` for overrides. Landing routes are dashboard, report and radios. Theme is light or dark. Kiosk hides account controls and collapses filters. Use the fullscreen button to leave kiosk mode. Browsers require a gesture for actual fullscreen. Signing out ends the shared Gateway session and clears History Express view preferences. The app keeps view settings and table positions in session storage, with report rows held in memory only.
 
-## Important implementation details
+## Reporting contract
 
-- The shipped application is a production bundle without its original source project. The bundled `assets/index-CL6BPIv9.js` mounts the two report pages from readable `assets/history-reports.js`; syntax-check both files after changes.
-- Device aliases come from `GET /api/device`, matching `dmr-unit:<id>` and `dmr-group:<id>`.
-- Long-term report events come from `GET /api/devicehistory`; recent call details and the original Log page use `GET /api/module/entityhistory/log`. Voice recording paths come from `data.file` under `/api/recordings/`.
-- Date ranges include both selected local calendar dates, including daylight-saving changes. Requests are cancelled on navigation or input changes; primary-source failures prevent CSV export, while missing optional call details are reported explicitly.
-- `../scripts/verify-history-reports.mjs` checks activity semantics and browser behavior; `--live` additionally exercises read-only Gateway APIs using the development account from shared guidance.
+- Device Group means the current group of the source radio (recipient for outgoing Gateway texts). Talkgroup means the actual event destination. Both filters apply together. A group on a talkgroup is its own access group. There is no inferred radio membership of a talkgroup. Registrations, locations and other untargeted events cannot be attributed to one.
+- Use current accessible DMR aliases and groups. Historical group changes, deleted radios, identifier reuse and expired history cannot be reconstructed. The directory applies group restrictions to both endpoints, including exports and counts. Unknown endpoints are excluded. The Gateway remains responsible for access control. Reopen or refresh after permission changes.
+- Dashboard statistics are period totals. Airtime sums measured durations only. Radio Summary includes registered radios without history unless scoped to a talkgroup, where it includes only observed participants across retained history. The dashboard shortcut downloads this full scoped summary. Table CSV exports include all filtered pages and columns, even hidden ones. Times display locally and export in UTC. Print uses all filtered pages with the visible columns.
+- Last seen combines valid registry heard_at, qualifying device activity and PTT starts. With a talkgroup selected it requires activity addressed to that talkgroup. De-registration, command requests, inferred timeouts and outgoing messages do not prove presence. Unknown is not offline. Days since means elapsed whole 24-hour intervals at the snapshot.
+- Refresh reloads the directory and history. Apply changes the selected scope and reuses a matching period snapshot. Data requests use the signed-in session. Only login and logout affect session state. No device commands, configuration changes, history migrations or writes are used.
 
-## Operational note
+## Services and limitations
 
-Devices provides the registry and long-term history through separate endpoints backed by `devices.db` and `history.db`. The development gateway retains about a year of device events. Last activity selects the latest qualifying timestamp per device in the database instead of transferring the full year to the browser; this query can take tens of seconds on the gateway. Radio-history date filtering uses SQLite date conversion so stored timezone offsets are respected.
+`assets/js/services` owns Gateway access, history paging, optional signal lookup and CSV. `core` contains the directory, dates, event matching and aggregation. `ui` owns page and table rendering. `app.js` coordinates the session, routing, cancellation and snapshots.
 
-`reg` is definitive radio-registration activity; `dereg` is a de-registration signal but is not reliable proof that a radio stayed on when absent. Last activity uses the newest observed radio activity from Devices history, excluding `dereg`, supplemented by retained calls. The Devices history store does not contain voice-call rows or group-call targets, so Entity History remains necessary for call destinations and recording playback.
+Device History uses a numeric ID cursor and local calendar boundaries converted to UTC. Entity History Log uses numeric millisecond bounds and offsets for timestamp ties. One PTT start/end pair uses matching e:/x: IDs. A recording matches the closest start for the same source and destination within one second. Equal matches remain separate. Prefer recording duration and only derive duration for an explicit normal end. Recording references do not guarantee the audio is still retained or accessible.
 
-Live verification corrected earlier retention/filter assumptions: Entity History contains over a million records reaching into 2025, and numeric millisecond `from`/`to` filters work. Radio-history call requests filter `events=voice,ptt-enter` and move a fixed snapshot's time cursor backward, handling equal-millisecond boundaries. A default 1,000-row response must not be interpreted as the full retained history.
+The summary loads retained activity on demand via grouped Device History and paged PTT usage, with a Log fallback for unsupported usage responses. Large ranges or gateways may take time. Cancel stops outstanding reads. Missing source data is called out on screen. CSV totals only cover available data. The explicit Call signal report requests historical state snapshots for filtered calls with four workers. It accepts only matching PTT identities and timestamps. Ordinary activity does not request RSSI.
 
-Last activity supplements Devices history using paged PTT transmission intervals from `/api/module/entityhistory/usage`, covering all retained transmissions and keeping only each radio's latest start time. This is faster than downloading every call-log row, covers radios that may never register, and ignores state end/timeout times. A filtered call-log fallback handles gateways without the observed interval response; loading progress remains visible during the lookup.
+Read-only testbench checks found 391 radios and six talkgroups. Device History returned no rows during verification. Entity History returned 44 calls with 42 recording references in the seven-day sample. All 48 group/destination combinations were checked. These are observations from one snapshot.
 
-Full PTT state payloads retain MOTOTRBO `rssi`, while `/log` omits that payload and recording metadata has no RSSI. Radio history now retrieves `/state?at=<call-start-ms>`, selects the exact state ID from `e:<id>` and keeps its RSSI when combining the call with its recording. Lookups use four workers and a bounded cache of closed calls; failed lookups retain the recording with an explicit warning. Devices history remains the registration/location source.
+## On-Gateway acceptance checks
 
-The module labelled History is a State Log as well as an event log. Its `mark_inactive_after_secs` default of 1800 controls inferred active-state expiry, independently of retention. `act-enter` can be the start of an active period; timeout-driven `act-exit` is not new radio activity. Registry `heard_at` alone is insufficient on this gateway because populated history can coexist with an empty/zero last-heard value. Missing historical evidence remains Unknown; it does not establish that a radio is off.
-
-The History module documents a destructive `Migrate device history (!!OVERWRITE ALL!!)` action. It may relate to importing the older history store, but has not been run; do not use it without backup and vendor guidance.
+1. Verify login, restricted-group visibility and logout with a dedicated session.
+2. Select a source group and destination, then compare dashboard, drill-downs, radio summary and CSV. Try an empty combination and Ungrouped.
+3. Check a retained recording, optional call signal, print preview and cancellation. Verify registration and location data on a Gateway with populated Device History.
+4. Check narrow-screen tables, theme and kiosk exit on the intended browsers.

@@ -1,0 +1,6 @@
+node_modules/
+nbproject/
+release/*.zip
+_settings
+_settings.dev
+*.local.*
