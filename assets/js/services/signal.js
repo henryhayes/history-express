@@ -11,7 +11,7 @@ export async function signalReport(events,signal,progress,cache){
     jobs.get(row.at).push(row);
   }
   const queue=[...jobs],total=queue.length;
-  let complete=0,missing=0;
+  let complete=0,missing=0,failed=0;
   async function worker(){
     while(queue.length){
       signal.throwIfAborted();
@@ -32,11 +32,11 @@ export async function signalReport(events,signal,progress,cache){
             cache.set(id,+v);
             if(cache.size>500)cache.delete(cache.keys().next().value);
           }
-        }catch(error){propagate(error);missing++;}
+        }catch(error){propagate(error);failed++;}
       }
       progress('Signal snapshots',++complete,total);
     }
   }
   await Promise.all(Array.from({length:Math.min(total,4)},worker));
-  return {values,missing};
+  return {values,missing,failed,unlinked:events.filter(row=>!row.stateId).length};
 }

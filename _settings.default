@@ -1,6 +1,12 @@
 [app]
 landing=dashboard
 kiosk=off
+; Auto Refresh interval in seconds. Set to 0 to disable.
+refresh.seconds=600
+; First weekday for weekly presets and charts, Monday through Sunday.
+week.start=Monday
+; Local reporting day boundary (HH:MM). Use 05:00 for 05:00 through 04:59 next day.
+day.start=05:00
 
 [brand]
 name=History Express
@@ -15,6 +21,41 @@ color.text=#000000
 ; Period in days, top radios to display
 preference.period=7
 preference.top=10
+; Set off to lock the configured layout.
+customise=on
+; default or a comma-separated list of card keys in display order
+preference.layout=default
+
+[dashboard.cards]
+; Initial visibility. Operators can restore hidden cards when customisation is enabled.
+overview=on
+radio=on
+talkgroup=on
+devicegroup=on
+day=on
+hour=on
+talkgroup.details=on
+devicegroup.details=on
+
+[dashboard.layout]
+; Width in columns (3, 4, 6, 8, 9, 12). Optional height after a comma (auto, compact, standard, tall).
+overview=12
+radio=4
+talkgroup=4
+devicegroup=4
+day=6
+hour=6
+talkgroup.details=12
+devicegroup.details=12
+
+[dashboard.charts]
+; Radio, talkgroup and devicegroup support horizontal, vertical and table.
+; Talkgroup and devicegroup also support doughnut. Day and hour support vertical, line and area.
+radio=horizontal
+talkgroup=horizontal
+devicegroup=horizontal
+day=vertical
+hour=vertical
 
 [report]
 preference.period=7
@@ -32,3 +73,9 @@ csv=on
 
 [display]
 theme=light
+
+[cache]
+; Persist accessible history for this Gateway and login. Set off on shared browsers.
+enabled=on
+; Rolling local history retention in days. Use Clear History Cache to rebuild.
+retention.days=365

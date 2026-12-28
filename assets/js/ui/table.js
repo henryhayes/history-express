@@ -35,9 +35,11 @@ export function table(ctx,id,title,columns,data,defaults={},action){
     head.innerHTML='<tr>'+fields.map(c=>`<th aria-sort="${sort===c?(state.desc?'descending':'ascending'):'none'}"><button data-sort="${columns.indexOf(c)}">${esc(c.title)}${sort===c?(state.desc?' ↓':' ↑'):''}</button></th>`).join('')+'</tr>';
     body.innerHTML=sorted.slice(start,end).map((r,i)=>`<tr data-index="${start+i}">${fields.map(c=>'<td>'+(c.render?c.render(r):esc(c.get(r)??'—'))+'</td>').join('')}</tr>`).join('')||
       `<tr><td colspan="${fields.length}" class="text-center p-4">No results. Try a longer period or clear a filter.</td></tr>`;
+    if(!print)defaults.onRows?.(body,sorted);
     host.querySelector('.paging span').textContent=sorted.length?`${fmt(start+1)}–${fmt(end)} of ${fmt(sorted.length)}`:'0 results';
     $(id+'Prev').disabled=!start;
     $(id+'Next').disabled=end===sorted.length;
+    host.querySelector('.paging').hidden=data.length<=25;
     if(ctx.csv)$(id+'Csv').disabled=!sorted.length;
   }
   head.onclick=e=>{
@@ -58,9 +60,17 @@ export function table(ctx,id,title,columns,data,defaults={},action){
     $(id+'Csv').title='Export all matching rows and columns, including hidden columns';
     $(id+'Csv').onclick=()=>exportTable(ctx.filename(id),columns,sorted);
   }
-  body.onclick=e=>{
-    const b=e.target.closest('[data-action]');
-    if(b)action?.(b.dataset.action,sorted[+b.closest('tr').dataset.index],sorted);
+  body.onclick=body.onkeydown=e=>{
+    const row=e.target.closest('tr[data-index]');
+    if(!row)return;
+    const control=e.target.closest('button,a,input,select,textarea,label');
+    if(e.type==='keydown'){
+      if(control||!row.dataset.rowAction||!['Enter',' '].includes(e.key))return;
+      e.preventDefault();
+      if(e.repeat)return;
+    }else if(!control&&!window.getSelection()?.isCollapsed)return;
+    const kind=control?control.dataset.action:row.dataset.rowAction;
+    if(kind)action?.(kind,sorted[+row.dataset.index],sorted);
   };
   ctx.print.set(id,draw);
   draw();

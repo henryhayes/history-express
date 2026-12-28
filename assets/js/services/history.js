@@ -21,32 +21,40 @@ async function devices(condition,signal,progress){
   }
 }
 
-export async function callLog(start,end,signal,progress,read=list){
-  const events='voice,ptt-enter,ptt-exit';
-  const rows=new Map();
+async function* logPages(start,end,signal,events,read=list){
   let to=end-1,offset=0;
+  let previous;
   for(;;){
     signal.throwIfAborted();
     const params=new URLSearchParams({events,limit:size,from:start,to,offset});
     const page=await read('module/entityhistory/log?'+params,signal);
-    const before=rows.size;
-    for(const row of page)if(+row.timestamp>=start&&+row.timestamp<end)
-      rows.set(row.uid||JSON.stringify(row),row);
-    progress('Call records',rows.size);
-    if(page.length<size)return [...rows.values()];
+    signal.throwIfAborted();
+    const first=page[0]?.uid||JSON.stringify(page[0]);
+    if(page.length&&first===previous)throw Error('Repeated history page.');
+    previous=first;
+    yield page.filter(row=>+row.timestamp>=start&&+row.timestamp<end);
+    if(page.length<size)return;
     const oldest=Math.min(...page.map(row=>+row.timestamp));
-    if(!Number.isFinite(oldest)||oldest>to||before===rows.size)throw Error('History paging did not advance.');
+    if(!Number.isFinite(oldest)||oldest>to||oldest<start)throw Error('History paging did not advance.');
     offset=oldest===to?offset+page.length:page.filter(row=>+row.timestamp===oldest).length;
     to=oldest;
   }
 }
 
-async function lastCalls(dir,at,signal,progress){
-  const latest=new Map();
+export async function callLog(start,end,signal,progress,read=list){
+  const rows=new Map();
+  for await(const page of logPages(start,end,signal,'voice,ptt-enter,ptt-exit',read)){
+    for(const row of page)rows.set(row.uid||JSON.stringify(row),row);
+    progress('Call records',rows.size);
+  }
+  return [...rows.values()];
+}
+
+async function lastCalls(dir,at,signal,remember,since){
   let previous;
   for(let offset=0;;offset+=size){
     signal.throwIfAborted();
-    const params=new URLSearchParams({state:'ptt',at,dur:(Math.ceil(at/3600000)+1)+'h',limit:size,offset});
+    const params=new URLSearchParams({state:'ptt',at,dur:(Math.ceil((at-since)/3600000)+1)+'h',limit:size,offset});
     const page=await list('module/entityhistory/usage?'+params,signal);
     const first=JSON.stringify(page[0]);
     if(page.length&&previous===first)throw Error('Repeated usage page.');
@@ -55,12 +63,10 @@ async function lastCalls(dir,at,signal,progress){
       const time=stamp(item.start_ts);
       if(!time)throw Error('Unsupported usage response.');
       const radio=dir.byUri.get(key(item.entity)),target=dir.byUri.get(key(item.ref));
-      if(!radio||!radio.ident_uri.startsWith('dmr-unit:')||(item.ref&&!target)||time>at)continue;
-      const pair=radio.id+':'+(target?.id||0);
-      if(time>(latest.get(pair)?.at||0))latest.set(pair,{type:'voice',at:time,radio,target});
+      if(!radio||!radio.ident_uri.startsWith('dmr-unit:')||(item.ref&&!target)||time>at||time<since)continue;
+      remember({type:'voice',at:time,radio,target});
     }
-    progress('Retained transmissions',offset+page.length);
-    if(page.length<size)return [...latest.values()];
+    if(page.length<size)return;
   }
 }
 
@@ -69,7 +75,6 @@ async function combine(sources){
   await Promise.all(Object.entries(sources).map(async ([name,load])=>{
     try{
       const items=await load();
-      if(!items.length)warnings.push(name+': no matching records returned.');
       for(const event of items)events.push(event);
     }catch(error){
       propagate(error);
@@ -87,15 +92,43 @@ export function history(dir,{start,end},signal,progress){
   });
 }
 
-export function retained(dir,at,signal,progress){
+export async function retained(dir,at,signal,progress,{since=0,period}={}){
   // Group text by destination too, so the last message to one talkgroup
   // never supplies evidence of activity on a different one.
   const where=`id IN (SELECT last_id FROM (SELECT id AS last_id, MAX(julianday(dt)) AS last_seen FROM history NOT INDEXED WHERE event IN ('reg','loc','emg','text','dereg') AND julianday(dt)<=julianday('${iso(at)}') GROUP BY device_id,event,target_device_id))`;
-  return combine({
-    'Retained device history':async()=> (await devices(where,signal,progress)).map(row=>deviceEvent(row,dir)).filter(Boolean),
+  // Usage can succeed even when the gateway only logs recordings for a
+  // particular interface. Keep the latest visible call per pair across both.
+  const latest=new Map();
+  function remember({radio,target,at}){
+    const pair=radio.id+':'+(target?.id||0);
+    if(at>(latest.get(pair)?.at||0))latest.set(pair,{type:'voice',radio,target,at});
+  }
+  const result=await combine({
+    'Retained device history':async()=>{
+      if(since&&period?.start<=since&&period.end>at)return [];
+      const condition=since?`julianday(dt)>=julianday('${iso(since)}') AND julianday(dt)<=julianday('${iso(at)}')`:where;
+      return (await devices(condition,signal,progress)).map(row=>deviceEvent(row,dir)).filter(Boolean);
+    },
     'Retained calls':async()=>{
-      try{return await lastCalls(dir,at,signal,progress);}
-      catch(error){propagate(error);return calls(await callLog(0,at+1,signal,progress),dir);}
+      let pages=0;
+      // The loaded period already contains normalised recordings and PTT.
+      const gaps=period?[[since,period.start],[Math.max(since,period.end),at+1]]:[[since,at+1]];
+      if(period)for(const row of period.events)if(row.type==='voice')remember(row);
+      for(const [start,end] of gaps){
+        if(start>=end)continue;
+        let events='voice';
+        try{await lastCalls(dir,end-1,signal,remember,start);}
+        catch(error){propagate(error);events='voice,ptt-enter';}
+        for await(const page of logPages(start,end,signal,events)){
+          for(const row of calls(page,dir))remember(row);
+          progress('Checking retained call history · page',++pages);
+        }
+      }
+      return [];
     }
   });
+  // A later page failure must not discard earlier pages or valid PTT evidence.
+  for(const event of latest.values())result.events.push(event);
+  result.events.sort((a,b)=>b.at-a.at);
+  return result;
 }

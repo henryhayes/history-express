@@ -8,48 +8,81 @@
 <link rel="stylesheet" href="assets/css/bootstrap.min.css">
 <link rel="stylesheet" href="assets/css/history.css">
 <script defer src="assets/js/vendor/bootstrap.bundle.min.js"></script>
+<script defer src="assets/js/vendor/chart.umd.min.js"></script>
 <script type="module" src="assets/js/app.js"></script>
 </head>
 <body>
 <header><div class="wrap d-flex align-items-center flex-wrap gap-3">
 <a class="brand" href="#dashboard"><img id="logo" src="assets/images/intaverge-logo-small.png" alt="INTAVERGE"><span><b id="name">History Express</b><small id="subtitle"></small></span></a>
 <nav hidden id="nav"><a href="#dashboard">Dashboard</a><a href="#report">Activity Report</a><a href="#radios">Radio Summary</a></nav>
-<div hidden id="controls" class="ms-auto"><button id="theme" title="Change theme" aria-label="Change theme">◐</button>
+<div hidden id="controls" class="ms-auto">
+<button id="clearCache" type="button" title="Clear History Cache" aria-label="Clear History Cache">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><ellipse cx="11" cy="5" rx="8" ry="3"/><path d="M3 5v13c0 2 4 3 8 3M19 5v6M3 11c0 2 4 3 8 3m4 1 7 7m0-7-7 7"/></svg>
+<span class="d-none d-xl-inline">Clear History Cache</span></button>
+<button id="theme" title="Change theme" aria-label="Change theme">◐</button>
 <button id="kiosk" title="Toggle kiosk mode" aria-label="Toggle kiosk mode">⛶</button>
-<button id="logout">Sign out</button></div>
+<button id="logout">Sign Out</button></div>
 </div></header>
 <main class="wrap">
-<section id="login" class="panel p-4 mx-auto" hidden>
-<h1>Gateway sign in</h1>
+<section id="login" class="panel p-4 mx-auto" hidden aria-labelledby="accessTitle">
+<img id="loginLogo" class="mb-4" alt="INTAVERGE" src="assets/images/intaverge-logo-small.png">
+<h1 id="accessTitle">History Express</h1>
+<p id="accessNote" class="hint mt-2">Sign in...</p>
+<div id="loginError" class="alert alert-warning small" role="alert" hidden></div>
 <form id="signIn"><label>Username<input class="form-control" name="login" required autocomplete="username"></label>
 <label>Password<input class="form-control" type="password" name="password" autocomplete="current-password" required></label>
-<button class="btn btn-primary w-100">Sign in</button></form>
+<button class="btn btn-primary w-100">Sign In</button></form>
+<button id="retry" type="button" class="btn btn-primary w-100" hidden>Retry</button>
 </section>
 <div role="alert" id="alert"></div>
 <div id="workspace" hidden>
-<div class="d-flex flex-wrap align-items-center gap-2 my-3">
-<div class="me-auto"><h1 id="title"></h1><small id="snapshot"></small></div>
+<div id="reportControls">
+<section class="panel my-2" id="reportHeader" aria-labelledby="title">
+<div class="d-flex flex-wrap align-items-center gap-2 px-3 py-2">
+<div class="me-auto"><div class="d-flex align-items-center gap-2 flex-wrap"><h1 id="title"></h1><span hidden id="incomplete" class="badge text-bg-warning">Incomplete Report</span></div><small id="snapshot"></small></div>
+<div class="d-flex gap-2 align-items-center flex-wrap">
+<div class="form-check form-switch mb-0" id="autoControl">
+<input type="checkbox" role="switch" id="autoRefresh" class="form-check-input">
+<label class="form-check-label" for="autoRefresh">Auto Refresh</label>
+</div>
 <div id="actions" class="d-flex gap-2 flex-wrap"></div>
 </div>
-<details open id="filters" class="panel p-3 mb-3">
-<summary>Report filters</summary>
+</div>
+<details open id="filters" class="border-top px-3 py-2">
+<summary>Report Filters</summary>
 <form id="scope">
-<label>Period<select name="period"></select></label>
-<label>From<input type="date" name="from" required></label>
-<label>Time<input type="time" name="after" required></label>
-<label>To<input type="date" name="to" required></label>
-<label>Time<input type="time" name="before" required></label>
-<label>Device Group<select name="group"></select></label>
-<label>Talkgroup<select name="talk"></select></label>
-<div class="d-flex gap-2"><button class="btn btn-sm btn-primary">Apply</button><button type="button" id="reset" class="btn btn-sm btn-outline-primary">Reset</button></div>
+<label>Period<select name="period" class="form-select form-select-sm"></select></label>
+<div class="date-pair"><label>From<input type="date" name="from" class="form-control form-control-sm" required></label>
+<label>Start Time<input type="time" name="after" class="form-control form-control-sm" required></label></div>
+<div class="date-pair"><label>To<input type="date" name="to" class="form-control form-control-sm" required></label>
+<label>End Time<input type="time" name="before" class="form-control form-control-sm" required></label></div>
+<label>Device Group<select name="group" class="form-select form-select-sm"></select></label>
+<label>Talkgroup<select name="talk" class="form-select form-select-sm"></select></label>
+<div class="d-flex gap-2"><button class="btn btn-sm btn-primary">Apply</button><button type="button" id="resetFilters" class="btn btn-sm btn-outline-primary">Reset</button></div>
 </form>
+<div id="pageFilters"></div>
 </details>
+</section>
+<div id="playback"></div>
 <p id="caption"></p>
 <div id="warnings"></div>
-<div id="view"></div>
 </div>
-<div id="loading" role="status" class="panel p-4 text-center"><span class="spinner-border spinner-border-sm me-2"></span><span id="progress">Opening History Express…</span> <button hidden id="cancel" class="btn btn-sm btn-outline-primary ms-2">Cancel</button></div>
+<div id="results"><div id="view"></div></div>
+</div>
+<div id="loading">
+  <div class="panel shadow-sm p-4 text-center">
+    <div class="spinner-border mb-2" aria-hidden="true"></div>
+    <div id="progress" role="status">Opening History Express…</div>
+    <div hidden id="coverage">
+      <div class="d-flex justify-content-between align-items-center gap-2"><span id="periodProgress"></span><strong id="percent"></strong></div>
+      <div class="progress" role="progressbar" aria-label="Reporting period covered" aria-valuemin="0" aria-valuemax="100"><div id="progressFill" class="progress-bar progress-bar-striped progress-bar-animated"></div></div>
+      <div class="progress-stats"><small>Cached<strong id="cachedCount"></strong></small><small>Fetched<strong id="fetchedCount"></strong></small><small>Elapsed<strong id="elapsed"></strong></small></div>
+      <small id="processing"></small>
+    </div>
+    <button hidden id="cancel" class="btn btn-sm btn-outline-primary mt-3" type="button">Cancel</button>
+  </div>
+</div>
 </main>
-<footer class="wrap"><span id="user"></span><span>History Express &nbsp; v1.0.0</span></footer>
+<footer><div class="wrap d-flex align-items-center justify-content-between gap-2"><span id="user" class="text-truncate"></span><span class="text-nowrap">History Express &nbsp; v1.0.0</span></div></footer>
 <dialog id="detail"><form method="dialog"><button class="btn-close float-end" aria-label="Close"></button></form><div id="content"></div></dialog>
 </body></html>

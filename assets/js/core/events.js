@@ -1,7 +1,22 @@
 import {key} from './directory.js';
 import {stamp} from './dates.js';
 
-export const labels={voice:'Voice call',reg:'Registration',dereg:'De-registration',loc:'Location',text:'Text message',emg:'Emergency',emgexit:'Emergency clear',stun:'Radio disabled',revive:'Radio enabled'};
+export const labels={voice:'Voice Call',reg:'Registration',rereg:'Still Online',dereg:'De-registration',loc:'Location',text:'Text Message',emg:'Emergency',emgexit:'Emergency Clear',stun:'Radio Disabled',revive:'Radio Enabled'};
+export const reportType=e=>e.registrationType==='still'?'rereg':e.type;
+
+// Derive the display classification only after combining every window in the
+// selected period. Keep reg as the underlying event for last-seen reporting.
+export function classifyRegistrations(events){
+  const online=new Set();
+  const changes=events.filter(e=>e.type==='reg'||e.type==='dereg');
+  changes.sort((a,b)=>a.at-b.at||a.historyId-b.historyId);
+  for(const row of changes){
+    const id=row.radio.id;
+    if(row.type==='dereg'){online.delete(id);continue;}
+    row.registrationType=online.has(id)?'still':'initial';
+    online.add(id);
+  }
+}
 export const evidence=row=>!row.outgoing && ['reg','loc','emg','text','voice'].includes(row.type);
 export const payload=row=>{
   try{return typeof row.data==='string'?JSON.parse(row.data)||{}:row.data||{};}
@@ -9,7 +24,7 @@ export const payload=row=>{
 };
 export const destination=(row,data)=>key(data.to||row.ref||row.null||data.target_ident_uri);
 export function deviceEvent(row,dir){
-  if(!Object.hasOwn(labels,row.event)||row.event==='voice')return;
+  if(!Object.hasOwn(labels,row.event)||row.event==='voice'||row.event==='rereg')return;
   const source=dir.byId.get(+row.device_id),target=dir.byId.get(+row.target_device_id);
   if((+row.device_id>0&&!source)||(+row.target_device_id>0&&!target))return;
   const outgoing=!source&&row.event==='text';

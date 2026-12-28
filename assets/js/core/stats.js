@@ -1,6 +1,6 @@
-import {groupOf,inGroup,matchesScope} from './directory.js';
+import {groupOf,inGroup,matchesScope,talksInGroup} from './directory.js';
 import {evidence} from './events.js';
-import {stamp,localDay,pad} from './dates.js';
+import {stamp,reportingDate,calendar} from './dates.js';
 
 function counter(){
   return {calls:0,seconds:0,measured:0,events:0,recorded:0,radios:new Set(),talks:new Set(),last:0};
@@ -18,30 +18,42 @@ function count(c,e){
     if(e.file)c.recorded++;
   }
 }
-export function analyse(dir,events,scope){
+export function accumulator(dir,scope,{minutes}=calendar()){
   const total=counter(),groups=new Map(),talks=new Map(),radios=new Map(),days=new Map(),hours=new Map();
   for(const g of dir.groups)if(scope.group==='*'||scope.group===g)groups.set(g,{...counter(),group:g,size:0});
-  for(const t of dir.talks)if(!scope.talk||t.ident_uri===scope.talk)talks.set(t.id,{...counter(),device:t});
+  for(const t of talksInGroup(dir,scope.group))if(!scope.talk||t.ident_uri===scope.talk)talks.set(t.id,{...counter(),device:t});
   function include(d){
     if(radios.has(d.id))return;
     radios.set(d.id,{...counter(),device:d});
     groups.get(groupOf(d)).size++;
   }
   if(!scope.talk)for(const d of dir.radios)if(inGroup(d,scope.group))include(d);
-  const rows=events.filter(e=>matchesScope(e,scope));
-  for(const e of rows){
+  const rows=[];
+  function add(e){
+    if(!matchesScope(e,scope))return;
+    rows.push(e);
     include(e.radio);
     count(total,e);
     count(radios.get(e.radio.id),e);
     count(groups.get(groupOf(e.radio)),e);
-    if(talks.has(e.target?.id))count(talks.get(e.target.id),e);
+    const talk=talks.get(e.target?.id);
+    if(talk)count(talk,e);
     if(e.type==='voice'){
-      const date=new Date(e.at),day=localDay(date),hour=pad(date.getHours())+':00';
+      const date=new Date(e.at),day=reportingDate(date,minutes).getDay(),hour=date.getHours();
       days.set(day,(days.get(day)||0)+1);
       hours.set(hour,(hours.get(hour)||0)+1);
+      if(talk){
+        talk.hours??=new Map();
+        talk.hours.set(hour,(talk.hours.get(hour)||0)+1);
+      }
     }
   }
-  return {total,rows,radios,groups:[...groups.values()],talks:[...talks.values()],days,hours};
+  return {add,stats:{total,rows,radios,groups:[...groups.values()],talks:[...talks.values()],days,hours}};
+}
+export function analyse(dir,events,scope,cal){
+  const {add,stats}=accumulator(dir,scope,cal);
+  for(const e of events)add(e);
+  return stats;
 }
 export function summary(dir,stats,retained,scope,at){
   const results=new Map();

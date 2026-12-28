@@ -15,10 +15,12 @@ export function directory(rows,user){
   const radios=visible.filter(d=>d.ident_uri.startsWith('dmr-unit:'));
   const talks=visible.filter(d=>d.ident_uri.startsWith('dmr-group:'));
   return {radios,talks,byId:new Map(visible.map(d=>[Number(d.id),d])),byUri:new Map(visible.map(d=>[d.ident_uri,d])),
-    groups:[...new Set(radios.map(groupOf))].sort((a,b)=>Number(!a)-Number(!b)||a.localeCompare(b))};
+    groups:[...new Set(visible.map(groupOf))].sort((a,b)=>Number(!a)-Number(!b)||a.localeCompare(b))};
 }
 export function inGroup(device,group){
   return group==null||group==='*'||groupOf(device)===group;
 }
+export const talksInGroup=(dir,group)=>dir.talks.filter(t=>inGroup(t,group));
 export const matchesScope=(event,scope)=>inGroup(event.radio,scope.group)
+  && (!event.target||inGroup(event.target,scope.group))
   && (!scope.talk||event.target?.ident_uri===scope.talk);
