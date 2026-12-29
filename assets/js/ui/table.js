@@ -15,7 +15,7 @@ export function table(ctx,id,title,columns,data,defaults={},action){
   host.className='panel mb-3';
   host.innerHTML=`<div class="tools"><h2 class="me-auto">${esc(title)} <small>${fmt(data.length)}</small></h2>
     <div class="dropdown"><button class="btn btn-sm btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown" data-bs-auto-close="outside">Columns</button>
-    <div class="dropdown-menu dropdown-menu-end p-3">${columns.map((c,i)=>`<label class="d-block text-nowrap"><input type="checkbox" class="form-check-input" value="${i}" ${state.hidden.includes(c.title)?'':'checked'}> ${esc(c.title)}</label>`).join('')}</div></div>
+    <div class="dropdown-menu dropdown-menu-end">${columns.map((c,i)=>`<label class="text-nowrap"><input type="checkbox" class="form-check-input" value="${i}" ${state.hidden.includes(c.title)?'':'checked'}> ${esc(c.title)}</label>`).join('')}</div></div>
     ${ctx.csv?btn(id+'Csv','Download CSV'):''}</div>
     <div class="table-responsive"><table class="table table-hover align-middle mb-0"><thead></thead><tbody></tbody></table></div>
     <div class="tools paging"><select aria-label="Rows per page" class="form-select form-select-sm w-auto">${options([25,50,100,250].map(x=>[x,x+' rows']),state.size)}</select>
@@ -76,4 +76,15 @@ export function table(ctx,id,title,columns,data,defaults={},action){
   draw();
   viewport().scrollTop=state.scroll||0;
   viewport().onscroll=e=>state.scroll=e.target.scrollTop;
+  return function reveal(item){
+    const index=sorted.indexOf(item);
+    if(index<0)return;
+    const page=Math.floor(index/state.size);
+    if(state.page!==page){state.page=page;draw();}
+    const box=viewport(),bounds=box.getBoundingClientRect();
+    const row=body.querySelector(`tr[data-index="${index}"]`).getBoundingClientRect();
+    const top=bounds.top+head.offsetHeight;
+    if(row.top<top)box.scrollTop+=row.top-top;
+    else if(row.bottom>bounds.bottom)box.scrollTop+=row.bottom-bounds.bottom;
+  };
 }

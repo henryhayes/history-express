@@ -21,7 +21,7 @@ const mock={
   hardwarekey:'fixture-gateway',
   me:{login:'test',roles:['admin'],groups:[]},device:devices,groups:['east','west'],
   devicehistory:[{id:1,dt:new Date(timestamp).toISOString(),event:'reg',device_id:1}],
-  'module/entityhistory/log':calls.map(c=>({...c,event:'voice',data:{to:c.ref,file:'sample.wav'}})),
+  'module/entityhistory/log':calls.map((c,i)=>({...c,timestamp:timestamp-i,event:'voice',data:{to:c.ref,file:'sample-'+i+'.wav'}})),
   'module/entityhistory/usage':calls.map(c=>({...c,start_ts:timestamp}))
 };
 async function exercise(){
@@ -63,7 +63,13 @@ async function exercise(){
     checkHeader('quick');
     if(!$('#autoRefresh').checked||!$('#autoControl').title.includes('600'))throw Error('Refresh defaults');
     if(document.querySelectorAll('#board canvas').length!==5)throw Error('Chart count');
-    check('#dayChart tbody td','Mon');
+    if(!$('#dayChart tbody td').textContent.startsWith('Mon')||$('#dayMode').value!=='average')throw Error('Day defaults');
+    for(const mode of ['peak','total']){
+      $('#dayMode').value=mode;
+      $('#dayMode').dispatchEvent(new Event('change'));
+      const series=Chart.getChart($('#dayChart canvas')).data.datasets[0];
+      if(series.data.reduce((a,b)=>a+b,0)!==192||series.label!==$('#dayMode').selectedOptions[0].text)throw Error('Day measure '+mode);
+    }
     if(document.querySelectorAll('#dayChart tbody tr').length!==7)throw Error('Weekdays');
     $('#hourTalk').value='dmr-group:21';
     $('#hourTalk').dispatchEvent(new Event('change'));
@@ -105,6 +111,11 @@ async function exercise(){
     if(innerHeight>720&&($('header').getBoundingClientRect().top!==0||Math.abs($('footer').getBoundingClientRect().bottom-innerHeight)>1))throw Error('Fixed layout');
     main.scrollTop=0;
     if($('#nav .active').offsetHeight!==$('#nav').offsetHeight)throw Error('Nav height');
+    const active=getComputedStyle($('#nav .active'));
+    const expected=innerWidth===1280||innerWidth===390?'rgb(255, 255, 255)':'rgb(9, 40, 65)';
+    if(active.color!==expected)throw Error('Active tab colour '+active.color);
+    const fill=innerWidth===1280||innerWidth===390?'rgb(213, 34, 34)':'rgb(214, 242, 247)';
+    if(active.backgroundColor!==fill||active.fontWeight!=='400')throw Error('Active tab styling');
     $('[name=talk]').value='dmr-group:20';
     $('#scope').requestSubmit();
     await wait('#quick');
@@ -141,6 +152,14 @@ async function exercise(){
     if(starts!==3||first.classList.contains('playing')||!second.classList.contains('playing'))throw Error('Switch recording');
     second.querySelector('[data-action=play]').click();
     if(!paused)throw Error('Button stop');
+    $('#next').click();
+    second.cells[0].click();
+    paused=true;audio.onended();
+    if(!first.classList.contains('playing')||!audio.src.endsWith('sample-0.wav'))throw Error('Play Next must advance to newer calls');
+    const atNewest=starts;
+    paused=true;audio.onended();
+    if(starts!==atNewest)throw Error('Play Next wrapped');
+    $('#stop').click();
     const rows=$('#events .table-responsive');
     function checkLayout(){
       if(innerHeight<=720){
@@ -158,6 +177,11 @@ async function exercise(){
     if(innerHeight>720&&!rows.scrollTop)throw Error('Rows cannot scroll');
     $('#eventsNext').click();
     if(rows.scrollTop||!$('#eventsNext').disabled)throw Error('Paging failed');
+    $('#events tr[data-row-action]').cells[0].click();
+    paused=true;audio.onended();
+    if(!$('#eventsPrev').disabled||!$('#events tbody tr:last-child.playing'))throw Error('Play Next across pages');
+    $('#stop').click();
+    $('#next').click();
     $('#filters').open=false;
     checkLayout();
     $('#filters').open=true;
@@ -177,6 +201,7 @@ async function exercise(){
     $('#reports').click();
     $('#reportList input[value=day]').click();
     if(!$('#dayChart canvas'))throw Error('Restore chart');
+    if($('#dayMode').value!=='total')throw Error('Lost day measure');
     $('#restoreLayout').click();
     if(!$('[data-card=day]+[data-card=hour]'))throw Error('Reset');
     $('#logout').click();
@@ -201,6 +226,10 @@ const server=createServer((req,res)=>{
   }
   if(path==='frame'){
     const width=Number(new URL(req.url,'http://localhost').searchParams.get('width'));
+    // The synthetic server exercises one browser at a time.
+    if(width===1280||width===390){
+      files._settings=Buffer.from('[brand]\ncolor.accent.main=#314990\ncolor.accent.secondary=#d52222');
+    }else delete files._settings;
     res.setHeader('Content-Type','text/html; charset=utf-8');
     return res.end(`<!doctype html><title>Running</title><img hidden src="/pending"><iframe width="${width}" height="${width===1280?640:850}" src="/"></iframe>`);
   }

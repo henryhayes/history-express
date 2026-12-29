@@ -16,6 +16,26 @@ export function settings(text){
   }
   return config;
 }
+// Relative luminance for the six-digit sRGB colours accepted by configure().
+function luminance(hex){
+  const [r,g,b]=hex.slice(1).match(/../g).map(pair=>{
+    const c=parseInt(pair,16)/255;
+    return c<=0.04045?c/12.92:((c+0.055)/1.055)**2.4;
+  });
+  return 0.2126*r+0.7152*g+0.0722*b;
+}
+export function navText(background,preferred){
+  const bg=luminance(background)+0.05;
+  const fg=luminance(preferred)+0.05;
+  if(Math.max(bg,fg)/Math.min(bg,fg)>=4.5)return preferred;
+  return 1.05/bg>=bg/0.05?'#ffffff':'#000000';
+}
+export function navFill(accent){
+  if(1.05/(luminance(accent)+0.05)>=4.5)return accent;
+  // Soften bright accents against the white header before choosing the ink.
+  return '#'+accent.slice(1).match(/../g).map(pair=>
+    Math.round(255*.84+parseInt(pair,16)*.16).toString(16)).join('');
+}
 export async function configure(){
   const cfg={};
   for(const path of ['_settings.default','_settings']){
@@ -33,5 +53,13 @@ export async function configure(){
     const value=cfg['brand.color.'+key];
     if(/^#[\da-f]{6}$/i.test(value))document.documentElement.style.setProperty('--'+name,value);
   }
+  const root=document.documentElement;
+  const colors=getComputedStyle(root);
+  const main=colors.getPropertyValue('--navy').trim();
+  const accent=colors.getPropertyValue('--accent').trim();
+  root.style.setProperty('--nav-text',navText('#ffffff',main));
+  const fill=navFill(accent);
+  root.style.setProperty('--nav-fill',fill);
+  root.style.setProperty('--nav-active-text',navText(fill,main));
   return cfg;
 }

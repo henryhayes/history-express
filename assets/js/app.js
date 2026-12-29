@@ -7,7 +7,7 @@ import {directory,numeric,talksInGroup} from './core/directory.js';
 import {range,dateText,preset as periodDates,calendar} from './core/dates.js';
 import {accumulator,analyse,summary} from './core/stats.js';
 import {dashboard} from './ui/dashboard.js';
-import {layout} from './core/dashboard.js';
+import {dayModes,layout} from './core/dashboard.js';
 import {destroyCharts} from './ui/charts.js';
 import {radios,radioColumns} from './ui/radios.js';
 import {report,measurements} from './ui/report.js';
@@ -55,7 +55,7 @@ function remember(){
   const {user,scope,tables,radioFilters,reportFilters}=ctx;
   try{
     sessionStorage.setItem(sessionKey,JSON.stringify({login:user.login,scope,tables,radioFilters,reportFilters,
-      layout:ctx.layout,hourTalk:ctx.hourTalk,auto:ctx.auto,filtersOpen:$('filters').open}));
+      layout:ctx.layout,hourTalk:ctx.hourTalk,dayMode:ctx.dayMode,auto:ctx.auto,filtersOpen:$('filters').open}));
   }catch{/* Storage is optional on kiosk browsers. */}
 }
 function restore(){
@@ -69,6 +69,7 @@ function restore(){
     ctx.scope=s;
     ctx.layout=layout(cfg,saved.layout);
     ctx.hourTalk=saved.hourTalk||'';
+    if(Object.hasOwn(dayModes,saved.dayMode))ctx.dayMode=saved.dayMode;
     ctx.auto=ctx.interval>0&&saved.auto!==false;
     if(typeof saved.filtersOpen==='boolean')$('filters').open=saved.filtersOpen;
     ctx.tables=saved.tables;
@@ -229,7 +230,7 @@ function setup(data){
   const seconds=Number(cfg['app.refresh.seconds']);
   const interval=Number.isInteger(seconds)&&seconds>=0&&seconds<=2147483?seconds:600;
   ctx={...data,scope:defaults(),tables:{},print:new Map(),cache:new Map(),
-    interval,auto:interval>0,layout:layout(cfg),resetLayout:()=>layout(cfg),hourTalk:'',remember,calendar:calendar(cfg),
+    interval,auto:interval>0,layout:layout(cfg),resetLayout:()=>layout(cfg),hourTalk:'',dayMode:'average',remember,calendar:calendar(cfg),
     csv:cfg['export.csv']!=='off',top:Math.min(100,Math.max(1,+cfg['dashboard.preference.top']||10)),
     filename:id=>[id,ctx.scope.from,ctx.scope.to,ctx.scope.group==='*'?'all':ctx.scope.group||'ungrouped',ctx.scope.talk||'all'].join('-').replace(/[^\w.-]/g,'_'),
     quick:()=>run(async(s,p)=>{
@@ -307,7 +308,7 @@ async function render(signal,progress,refresh=false,initial=false){
       $('loading').classList.add('preview');
       $('snapshot').textContent='Provisional · Loading older activity…';
       $('incomplete').hidden=false;
-      dashboard({...c,csv:false,print:new Map(),tables:{},stats:partial.stats},true);
+      dashboard({...c,bounds:{start:state.start,end:bounds.end},csv:false,print:new Map(),tables:{},stats:partial.stats},true);
       lastDraw=performance.now();
     };
     const data=await loadPeriod(c.dir,bounds,at,signal,progress,c.store,preview);

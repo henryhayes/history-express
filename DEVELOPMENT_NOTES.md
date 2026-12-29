@@ -1,10 +1,18 @@
-# INTAVERGE History Express 1.0.0 · first release candidate
+# INTAVERGE History Express 1.0.0 · Release Candidate
+
+See the [operator and settings guide](README.md) for the report workflow and the [packaging guide](scripts/package.md) for build and test commands. This standalone application is the full reporting tool. Future Dispatch Express work may reuse selected calculations and components while keeping the two deployments independent.
 
 Standalone static SMC Gateway WebApp. The original bundled viewer is preserved in Git. No Dispatch Express runtime, database, CDN or background polling is required. Bootstrap 5.3.9 and Chart.js 4 are packaged locally. Keep the licence with the vendor assets.
 
 ## Installation and verification
 
-Run `npm ci`, `npm test`, `npm run package` and `npm run smoke`. The last command uses Chrome (set CHROME to override the executable), the packaged ZIP and a local synthetic read-only Gateway at 1366 and 390 CSS pixels. Packaging checks original and minified JavaScript, verifies the archive contents and writes `release/history-express-v1.0.0.zip`. Upload the ZIP directly as a WebApp. The archive root contains index.html, package.json, _settings.default and assets/. No site settings or test data are packaged.
+Run `npm ci`, `npm test`, `npm run package` and the three browser suites in the packaging guide. Testing uses the packaged ZIP and a synthetic Gateway. Upload `release/history-express-v1.0.0.zip` directly as a WebApp. The archive root contains index.html, package.json, _settings.default and assets/. No site settings or test data are packaged.
+
+## Navigation Contrast
+
+After both settings files load, `assets/js/ui/common.js` checks the secondary colour against white. Below 4.5 to 1 contrast, navigation uses 16% accent mixed with 84% white. The default cyan becomes `#d6f2f7`. Chart colours stay unchanged. The white header and final tab fill are evaluated independently using sRGB relative luminance. Each keeps the primary foreground at 4.5 to 1 or better, otherwise choosing the higher contrast of white and black. Keyboard focus adds an inset outline.
+
+`tests/branding.test.mjs` covers contrasting and clashing pairs. `scripts/smoke.mjs` checks the computed active foreground in the packaged app with a red secondary at 1280 and 390 pixels and the default cyan at the remaining widths. Check hover, keyboard focus and both themes manually when changing the header. Other branded controls still require sensible primary and body colours.
 
 Use an optional `_settings` beside `_settings.default` for overrides. Landing routes are dashboard, report and radios. Theme is light or dark. Kiosk hides account controls and collapses filters. Use the fullscreen button to leave kiosk mode. Browsers require a gesture for actual fullscreen. Signing out ends the shared Gateway session and clears view preferences and table positions from session storage.
 
@@ -28,11 +36,15 @@ The branded sign-in form uses the shared Gateway session and preserves the reque
 
 Click or tap a recorded row to play it and repeat to stop. Enter and Space work on focused rows. The Radio link opens event details and Save downloads the recording independently. Row playback remains available when the Recording column is hidden.
 
+Play Next follows the filtered call history towards newer recordings, moving up the default newest-first table and crossing pages when needed. It skips entries without a valid recording reference and stops at the newest recording. Sorting the table does not change playback chronology.
+
 **Accepted limitation.** Device History distinguishes registration (`reg`) from de-registration (`dereg`). It does not reliably distinguish initial registration from renewal. The first registration seen per radio in the period or after a de-registration displays as Registration. Later registrations display as Still Online. Classification runs across merged cached and fetched windows before filtering or pagination. Both count towards Last Registration and Last Seen.
 
 The labels, filters and CSV are inferred. Changing the period can change a label. A missing de-registration can hide a genuine initial registration. Do not use Registration counts as confirmed power-on counts. Leave this behaviour in place pending the [Dispatch Express investigation and resolution proposal](../Intaverge%20Express/.intaverge-express/docs/REGISTRATION_HISTORY.md). In a separate checkout, see `.intaverge-express/docs/REGISTRATION_HISTORY.md` in the Dispatch Express repository.
 
 ## Dashboard and Auto Refresh
+
+Calls by Day defaults to Average Calls per Day. Total Calls and Peak Daily Calls use the same scoped events. The accumulator keys daily totals by local reporting date at noon. The chart counts each calendar date between the covered start and the exclusive end minus one millisecond. This includes zero-call dates and partial days without assuming that local days last 24 hours. Previews use only the loaded interval. Peak ties use the earliest date. The session stores the measure alongside the hourly talkgroup. Switching measures requires no Gateway query or IndexedDB schema change.
 
 - Reports lists the cards available for the current scope. Close a card to remove it from the grid and tick it in Reports to restore it. Customise allows drag or arrow reordering, preferred widths, report heights and supported chart types. Cards expand into unused row space and stack on narrow screens. Reset Layout restores the configured defaults. Changes last until sign out.
 - [dashboard] preference.layout specifies card order. [dashboard.cards], [dashboard.layout] and [dashboard.charts] set visibility, size and chart defaults. Set customise=off to lock the configured dashboard. The hourly talkgroup selector uses scoped counters. Layout changes do not read history.
@@ -56,6 +68,17 @@ All three pages share a header card. The report title, snapshot and page actions
 - Refresh reloads the directory and checks missing and recent history. Apply changes the selected scope and reuses a matching period snapshot. Data requests use the signed-in session. No device commands, configuration changes, history migrations or Gateway data writes are used.
 
 ## Services and limitations
+
+| Source | Contract and safeguards |
+| --- | --- |
+| `/api/me`, `/api/device`, `/api/groups` | Current account, radio and talkgroup directory and access groups. Resolve bare numbers as radio IDs and `G103` as talkgroup 103. The internal numeric device row ID used by Device History is separate from the DMR ID. |
+| `/api/devicehistory` | Use a validated date predicate with `julianday(dt)`. Page 1,000 IDs at a time through an ordered subquery, sort the returned rows and advance past the greatest ID. An empty successful response can coexist with voice calls. |
+| `/api/module/entityhistory/log` | Request `events=voice,ptt-enter,ptt-exit` with numeric millisecond bounds. Hold the report end fixed and move the upper cursor backwards. Use the offset for the oldest tied timestamp. Retain the browser-side time and directory checks. |
+| `/api/module/entityhistory/usage` | Last-use supplement for Radio Summary. Read PTT starts with `at`, `dur`, `limit` and `offset`. Supplement with retained recordings even after successful Usage responses. |
+| `/api/module/entityhistory/state?at=…` | Explicit signal report only. The log projection can omit the underlying PTT payload. Match the original state ID and timestamp and check both endpoints. Cache at most 500 measured closed states in memory. Preserve zero and leave absent measurements blank. |
+| `/api/recordings/…` | Resolve retained references on demand for playback or saving. A reference may outlive the file. |
+
+Entity History has returned out-of-group rows to a restricted login. Treat every response as unscoped until matched against the current visible directory. Do not trust a search filter as an access check. Local filtering protects the application's views and exports. It cannot correct permissions on the Gateway API itself. Never replace unavailable history with zero-duration transmissions, synthetic registrations or coordinates from a different event.
 
 `assets/js/services` owns Gateway access, history paging, optional signal lookup and CSV. `core` contains the directory, dates, event matching and aggregation. `ui` owns page and table rendering. `app.js` coordinates the session, routing, cancellation and snapshots.
 

@@ -4,7 +4,7 @@ import {duration,dateText} from '../core/dates.js';
 import {groupName,numeric} from '../core/directory.js';
 
 import {chart,destroyCharts} from './charts.js';
-import {reports,move,widths,heights,chartTypes} from '../core/dashboard.js';
+import {reports,move,widths,heights,chartTypes,dayModes} from '../core/dashboard.js';
 const link=s=>`<button class="link" data-action="open">${esc(s)}</button>`;
 function overview(ctx){
   const {total:t,radios}=ctx.stats;
@@ -104,6 +104,7 @@ export function dashboard(ctx,preview=false){
       const card=cards[r.id],width=wide&&r.id==='radio'&&card.width===4?12:card.width;
       return `<section tabindex="-1" class="panel chart-card" data-card="${r.id}" data-height="${card.height}" style="--span:${width}">
         <div class="tools"><h2 class="me-auto">${r.title}</h2>${r.id==='hour'?hourly(ctx):''}
+        ${r.id==='day'?`<select id="dayMode" aria-label="Calls by Day measure" class="form-select form-select-sm" ${preview?'disabled':''}>${options(Object.entries(dayModes),ctx.dayMode)}</select>`:''}
         ${editable?`<button class="btn-close" title="Hide ${r.title}" aria-label="Hide ${r.title}" data-hide></button>`:''}</div>
         ${editable&&ctx.editing?editor(r,card,i,visible.length):''}
         <div id="${r.id}Chart" class="chart-body">${r.render==='metrics'?overview(ctx):r.render?`<div id="${r.render}"></div>`:''}</div></section>`;
@@ -112,8 +113,9 @@ export function dashboard(ctx,preview=false){
       const host=$(r.id+'Chart'),panel=host.closest('section'),card=cards[r.id];
       if(r.types)chart(host,r,ctx,card);
       else if(r.render!=='metrics')details(ctx,r.render);
-      if(r.id==='hour')$('hourTalk').onchange=e=>{
-        ctx.hourTalk=e.target.value;chart(host,r,ctx,card);ctx.remember();
+      const selector=r.id==='hour'?'hourTalk':r.id==='day'?'dayMode':null;
+      if(selector)$(selector).onchange=e=>{
+        ctx[selector]=e.target.value;chart(host,r,ctx,card);ctx.remember();
       };
       if(!editable)continue;
       panel.querySelector('[data-hide]').onclick=()=>{card.hidden=true;save();$('reports').focus();};

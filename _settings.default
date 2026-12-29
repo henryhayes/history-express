@@ -61,7 +61,7 @@ hour=vertical
 preference.period=7
 ; 25, 50, 100 or 250
 preference.rows=100
-; Continue to the next recording after manual playback
+; Play the next newer recording in the filtered report, stopping at the newest.
 preference.recording.playback=off
 
 [radios]

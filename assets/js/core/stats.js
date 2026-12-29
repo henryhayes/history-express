@@ -28,7 +28,7 @@ export function accumulator(dir,scope,{minutes}=calendar()){
     groups.get(groupOf(d)).size++;
   }
   if(!scope.talk)for(const d of dir.radios)if(inGroup(d,scope.group))include(d);
-  const rows=[];
+  const rows=[],daily=new Map();
   function add(e){
     if(!matchesScope(e,scope))return;
     rows.push(e);
@@ -39,7 +39,8 @@ export function accumulator(dir,scope,{minutes}=calendar()){
     const talk=talks.get(e.target?.id);
     if(talk)count(talk,e);
     if(e.type==='voice'){
-      const date=new Date(e.at),day=reportingDate(date,minutes).getDay(),hour=date.getHours();
+      const date=new Date(e.at),reportDay=reportingDate(date,minutes),day=reportDay.getDay(),hour=date.getHours();
+      daily.set(+reportDay,(daily.get(+reportDay)||0)+1);
       days.set(day,(days.get(day)||0)+1);
       hours.set(hour,(hours.get(hour)||0)+1);
       if(talk){
@@ -48,7 +49,7 @@ export function accumulator(dir,scope,{minutes}=calendar()){
       }
     }
   }
-  return {add,stats:{total,rows,radios,groups:[...groups.values()],talks:[...talks.values()],days,hours}};
+  return {add,stats:{total,rows,radios,groups:[...groups.values()],talks:[...talks.values()],days,daily,hours}};
 }
 export function analyse(dir,events,scope,cal){
   const {add,stats}=accumulator(dir,scope,cal);

@@ -1,4 +1,26 @@
-import {pad,weekdays} from './dates.js';
+import {pad,weekdays,reportingDate} from './dates.js';
+
+export const dayModes={average:'Average Calls per Day',total:'Total Calls',peak:'Peak Daily Calls'};
+
+function weekdaySeries({stats,calendar,bounds,dayMode='average'}){
+  const buckets=weekdays.map(()=>({count:0,peak:0,date:null}));
+  const last=reportingDate(bounds.end-1,calendar.minutes);
+  // Walk local reporting dates, including quiet days and both partial endpoints.
+  for(const d=reportingDate(bounds.start,calendar.minutes);d<=last;d.setDate(d.getDate()+1)){
+    const bucket=buckets[d.getDay()],calls=stats.daily.get(+d)||0;
+    bucket.count++;
+    if(calls>bucket.peak){bucket.peak=calls;bucket.date=new Date(d);}
+  }
+  return buckets.map((_,i)=>{
+    const day=(calendar.first+i)%7,name=weekdays[day].slice(0,3);
+    const {count,peak,date}=buckets[day],total=stats.days.get(day)||0;
+    if(!count)return [name,null,'Outside selected period'];
+    const days=count+' reporting '+(count===1?'day':'days');
+    if(dayMode==='peak')return [name,peak,date?date.toLocaleDateString('en-GB'):days];
+    if(dayMode==='total')return [name,total,days];
+    return [name,Number((total/count).toFixed(2)),total.toLocaleString('en-GB')+' calls across '+days];
+  });
+}
 
 export const widths=[[3,'Quarter'],[4,'Third'],[6,'Half'],[8,'Two Thirds'],[9,'Three Quarters'],[12,'Full']];
 export const heights={auto:'Automatic',compact:'Compact',standard:'Standard',tall:'Tall'};
@@ -17,11 +39,8 @@ export const reports=[
     available:s=>s.talks.length>1,series:({stats})=>ranked(stats.talks.map(r=>[r.device.name,r.calls]))},
   {id:'devicegroup',title:'Calls by Device Group',width:4,types:comparisons,
     available:s=>s.groups.length>1,series:({stats})=>ranked(stats.groups.map(r=>[r.group||'Ungrouped',r.calls]))},
-  {id:'day',title:'Calls by Day',width:6,types:timeline,
-    series:({stats,calendar})=>Array.from({length:7},(_,i)=>{
-      const day=(calendar.first+i)%7;
-      return [weekdays[day].slice(0,3),stats.days.get(day)||0];
-    })},
+  {id:'day',title:'Calls by Day',width:6,types:timeline,series:weekdaySeries,
+    measure:ctx=>dayModes[ctx.dayMode]||dayModes.average},
   {id:'hour',title:'Calls by Hour',width:6,types:timeline,
     series:({stats,calendar,hourTalk})=>{
       const counts=hourTalk?stats.talks.find(t=>t.device.ident_uri===hourTalk)?.hours:stats.hours;

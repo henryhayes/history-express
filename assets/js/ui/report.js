@@ -16,7 +16,7 @@ const columns=[
   col('Target Group',e=>e.target&&groupName(e.target),null,{hidden:true}),
   col('Event',label,e=>`<span class="badge text-bg-${e.type==='emg'?'danger':e.type==='voice'?'primary':'secondary'}">${esc(label(e))}</span>`),
   col('Duration (s)',e=>e.duration,e=>duration(e.duration)),
-  col('Recording',e=>e.file,e=>recording(e.file)?`<button class="btn btn-sm btn-outline-primary" data-action="play">▶ Play</button> <a class="btn btn-sm btn-outline-primary" href="${esc(recording(e.file))}" download>Save</a>`:'—'),
+  col('Recording',e=>e.file,e=>recording(e.file)?`<button class="btn btn-sm btn-outline-primary" data-action="play">Play</button> <a class="btn btn-sm btn-outline-primary" href="${esc(recording(e.file))}" download>Save</a>`:'—'),
   col('Details',info,null,{hidden:true}),col('Recorded Alias',e=>e.historicalName,null,{hidden:true})
 ];
 export function report(ctx){
@@ -38,14 +38,14 @@ export function report(ctx){
     `;
   $('view').innerHTML='<div id="signalResult"></div><div id="events"></div>';
   const audio=$('audio');
-  let current,visible=[],attempt=0;
+  let current,visible=[],attempt=0,voice=[],reveal;
   function sync(){
     for(const [row,event] of visible){
       const active=current===event&&!audio.paused;
       row.classList.toggle('playing',active);
       row.title=active?'Stop recording':'Play recording';
       const button=row.querySelector('[data-action="play"]');
-      if(button)button.textContent=active?'■ Stop':'▶ Play';
+      if(button)button.textContent=active?'Stop':'Play';
     }
   }
   function onRows(body,rows){
@@ -76,7 +76,7 @@ export function report(ctx){
     $('playing').textContent='Recording unavailable.';
     sync();
   };
-  function play(e,rows){
+  function play(e){
     if(current===e&&!audio.paused)return stop();
     const id=++attempt;
     $('player').hidden=false;
@@ -86,8 +86,12 @@ export function report(ctx){
     current=e;
     audio.onended=()=>{
       if(!audio.isConnected||id!==attempt)return;
-      if(f.next)for(let i=rows.indexOf(e)+1;i<rows.length;i++){
-        if(recording(rows[i].file))return play(rows[i],rows);
+      // The filtered history is newest first, independent of the displayed sort.
+      if(f.next)for(let i=voice.indexOf(e)-1;i>=0;i--){
+        if(recording(voice[i].file)){
+          reveal(voice[i]);
+          return play(voice[i]);
+        }
       }
       sync();
     };
@@ -96,8 +100,8 @@ export function report(ctx){
     });
     sync();
   }
-  function action(kind,e,rows){
-    if(kind==='play')return play(e,rows);
+  function action(kind,e){
+    if(kind==='play')return play(e);
     $('content').innerHTML='<h2 class="mb-3">Event Details</h2>'+columns.map(c=>{
       const value=c.title==='Date and Time'?dateText(e.at):c.get(e);
       return value!=null&&value!==''?`<p><strong>${esc(c.title)}</strong><br>${esc(value)}</p>`:'';
@@ -111,8 +115,8 @@ export function report(ctx){
     const q=f.q.toLowerCase().trim();
     const filtered=all.filter(e=>(!f.type||reportType(e)===f.type)&&(!f.radio||e.radio.ident_uri===f.radio)&&(!f.recorded||recording(e.file))
       &&(!q||[e.radio.name,numeric(e.radio),target(e),e.target&&numeric(e.target),label(e),info(e),e.historicalName].join(' ').toLowerCase().includes(q)));
-    table(ctx,'events','Activity',columns,filtered,{desc:true,size:ctx.size,onRows},action);
-    const voice=filtered.filter(e=>e.type==='voice');
+    voice=filtered.filter(e=>e.type==='voice');
+    reveal=table(ctx,'events','Activity',columns,filtered,{desc:true,size:ctx.size,onRows},action);
     $('signal').disabled=!voice.length;
     $('signal').onclick=()=>ctx.signal(voice);
     $('signalResult').replaceChildren();

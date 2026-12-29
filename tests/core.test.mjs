@@ -4,6 +4,7 @@ import {directory} from '../assets/js/core/directory.js';
 import {calls,deviceEvent,classifyRegistrations,reportType} from '../assets/js/core/events.js';
 import {range,stamp,preset,calendar} from '../assets/js/core/dates.js';
 import {summary,analyse} from '../assets/js/core/stats.js';
+import {reports} from '../assets/js/core/dashboard.js';
 import {csvText} from '../assets/js/services/csv.js';
 import {callLog} from '../assets/js/services/history.js';
 import {recording} from '../assets/js/services/gateway.js';
@@ -75,6 +76,21 @@ test('time windows are exclusive at next local midnight',()=>{
   assert.equal(p.to,'2024-02-29');
   assert.equal(range(p).end,+new Date(2024,2,1));
   assert.throws(()=>range({...p,to:'2023-02-01'}));
+});
+test('weekday measures include quiet dates, scoped calls and partial days at the reporting boundary',()=>{
+  const cal=calendar({'app.week.start':'Friday','app.day.start':'05:00'});
+  const series=reports.find(r=>r.id==='day').series;
+  const at=(day,hour,minute=0)=>+new Date(2026,11,day,hour,minute);
+  const events=[at(11,18),at(12,4,59),at(25,13),at(25,14),at(25,15)].map(at=>({...rows[0],at}));
+  const stats=analyse(d,[...events,{...events[0],target:d.byId.get(4)}],scope,cal);
+  const ctx={calendar:cal,stats,bounds:{start:at(11,17),end:at(26,5)}};
+  assert.deepEqual(series(ctx)[0],['Fri',1.67,'5 calls across 3 reporting days']);
+  assert.equal(series(ctx)[1][1],0);
+  assert.equal(series({...ctx,dayMode:'total'})[0][1],5);
+  assert.deepEqual(series({...ctx,dayMode:'peak'})[0],['Fri',3,'25/12/2026']);
+  const short=series({...ctx,stats:analyse(d,events.slice(0,2),scope,cal),bounds:{start:at(11,17),end:at(12,5)}});
+  assert.equal(short[0][1],2);
+  assert.equal(short[1][1],null);
 });
 test('reporting day, week and weekday chart use local calendar boundaries',()=>{
   const cal=calendar({'app.week.start':'Sunday','app.day.start':'05:00'});
